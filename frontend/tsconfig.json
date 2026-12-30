@@ -1,0 +1,6 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": { "strict": true, "types": ["$app/types", "node", "@testing-library/jest-dom"] },
+  "include": ["src", "e2e", "config", "*"],
+  "exclude": ["src/service-worker"]
+}
