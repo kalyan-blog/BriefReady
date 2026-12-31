@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models import Project, User
 
+from .config import settings
 from .security import authenticate
 
 DB = Annotated[Session, Depends(get_db)]
@@ -15,7 +16,7 @@ DB = Annotated[Session, Depends(get_db)]
 
 def current_user(request: Request, db: DB):
     user = db.get(User, authenticate(request, db).user_id)
-    if user is None:
+    if user is None or (user.is_demo and not settings().demo_email):
         raise HTTPException(401, "Please sign in again.")
     return user
 

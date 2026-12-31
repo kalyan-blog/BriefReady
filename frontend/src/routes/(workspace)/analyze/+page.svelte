@@ -10,12 +10,15 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Save from '@lucide/svelte/icons/save';
   import Trash2 from '@lucide/svelte/icons/trash-2';
-  import { analyze, limits } from '#lib/api/analysis.ts';
+  import { analyze, limits, samples, type Sample } from '#lib/api/analysis.ts';
+  import { account } from '#lib/stores/account.svelte.ts';
   import { save } from '#lib/api/projects.ts';
   import { message } from '#lib/api/client.ts';
   import { example } from '#lib/utils/index.ts';
   import type { Approval } from '#lib/types/index.ts';
   import Preview from '#lib/components/analysis/Preview.svelte';
+  const demo = $derived(account.user?.is_demo);
+  let choices = $state<Sample[]>([]);
   let source = $state(''),
     max = $state(15000),
     busy = $state(false),
@@ -26,12 +29,26 @@
   const length = $derived(Array.from(source).length),
     valid = $derived(Array.from(source.trim()).length >= 20 && length <= max);
   onMount(() => {
+    if (demo) {
+      samples()
+        .then((rows) => {
+          choices = rows;
+          source = rows.at(-1)?.source ?? '';
+        })
+        .catch((e) => (error = message(e)));
+      return;
+    }
     limits()
       .then((r) => (max = r.max_request_length))
       .catch((e) => (error = message(e)));
   });
   beforeNavigate(({ cancel, willUnload }) => {
-    if ((source || result) && !saved && (willUnload || !confirm('Leave without saving this analysis?')))
+    if (
+      account.user &&
+      ((!demo && source) || result) &&
+      !saved &&
+      (willUnload || !confirm('Leave without saving this analysis?'))
+    )
       cancel();
   });
   async function submit() {
@@ -68,55 +85,78 @@
   <div class="head">
     <div>
       <h1>New analysis</h1>
-      <p>Start with the exact message your client sent.</p>
+      <p>
+        {demo
+          ? 'Select a curated request to review its evidence and build a brief.'
+          : 'Start with the exact message your client sent.'}
+      </p>
     </div>
   </div>
   <div class="split">
     <section class="card pad stack">
+      {#if demo}
+        <label
+          >Sample project
+          <select bind:value={source} disabled={busy || !choices.length}>
+            {#each choices as choice}<option value={choice.source}>{choice.title}</option>{/each}
+          </select>
+        </label>
+      {/if}
       <div class="between">
         <label for="request"><FileText size={18} />Client request</label>
-        <button
-          class="link"
-          disabled={busy}
-          onclick={() => {
-            source = example;
-            error = '';
-          }}>Load example</button
-        >
+        {#if !demo}
+          <button
+            class="link"
+            disabled={busy}
+            onclick={() => {
+              source = example;
+              error = '';
+            }}>Load example</button
+          >
+        {/if}
       </div>
       <textarea
         id="request"
-        rows="14"
+        rows={demo ? 8 : 14}
+        readonly={demo}
         placeholder="Paste a client email, message or project request here…"
         bind:value={source}
         disabled={busy}
       ></textarea>
-      <div class="between">
-        <button
-          class="link"
-          onclick={() => {
-            source = error = '';
-          }}
-          disabled={busy || !length}><Trash2 size={15} />Clear</button
+      {#if demo}
+        <small
+          >These examples use hand-picked evidence and BriefReady’s scoring rules. No request is sent to
+          Gemini.</small
         >
-        <small class={{ invalid: length > max }}
-          >{length.toLocaleString()} / {max.toLocaleString()} characters</small
-        >
-      </div>
-      {#if !valid}<small role="status"
-          >{length > max
-            ? 'Shorten the request to fit the character limit.'
-            : 'Enter at least 20 characters.'}</small
-        >{/if}
-      <div class="flex gap-2">
-        <ShieldCheck class="shrink-0 text-teal" size={18} /><small
-          >Your text is sent to Google Gemini for analysis. Remove sensitive or confidential information
-          first.</small
-        >
-      </div>
+      {:else}
+        <div class="between">
+          <button
+            class="link"
+            onclick={() => {
+              source = error = '';
+            }}
+            disabled={busy || !length}><Trash2 size={15} />Clear</button
+          >
+          <small class={{ invalid: length > max }}
+            >{length.toLocaleString()} / {max.toLocaleString()} characters</small
+          >
+        </div>
+        {#if !valid}<small role="status"
+            >{length > max
+              ? 'Shorten the request to fit the character limit.'
+              : 'Enter at least 20 characters.'}</small
+          >{/if}
+        <div class="flex gap-2">
+          <ShieldCheck class="shrink-0 text-teal" size={18} /><small
+            >Your text is sent directly to Google Gemini for analysis. Remove sensitive or confidential
+            information first.</small
+          >
+        </div>
+      {/if}
       <button class="btn primary" onclick={submit} disabled={!valid || busy}
-        >{#if busy}<LoaderCircle size={18} class="spin" />Analyzing…{:else}<Sparkles size={18} />Analyze
-          request{/if}</button
+        >{#if busy}<LoaderCircle size={18} class="spin" />Analyzing…{:else if demo}<ClipboardList
+            size={18}
+          />Build sample preview{:else}<Sparkles size={18} />Analyze request{/if}</button
       >
     </section>
     <div class="stack">
@@ -126,7 +166,11 @@
             <LoaderCircle class="spin text-teal" size={22} />
             <h2>Analysis in progress</h2>
           </div>
-          <p role="status">Waiting for the server to extract and verify the requirements.</p>
+          <p role="status">
+            {demo
+              ? 'Checking the sample evidence and scoring readiness.'
+              : 'Waiting for the server to extract and verify the requirements.'}
+          </p>
           <div class="skeleton"></div>
         {:else}
           <ScanText size={28} class="text-teal" />
@@ -136,10 +180,10 @@
             unclear or missing.
           </p>
           <p>Review the open questions and draft brief before saving a project.</p>
-          <div class="notice stack">
-            <div class="row"><ClipboardList size={17} />Example request</div>
-            {example}
-          </div>
+          {#if !demo}<div class="notice stack">
+              <div class="row"><ClipboardList size={17} />Example request</div>
+              {example}
+            </div>{/if}
           <small>Previews expire in one hour. Only approved projects appear in your workspace.</small>
         {/if}
       </section>
@@ -157,7 +201,13 @@
     >
     <div class="between">
       <h1>Analysis preview</h1>
-      <span class="small">Unsaved · Review before saving</span>
+      <span class="small"
+        >Unsaved · {result.preview.model_name.startsWith('Curated sample')
+          ? 'Curated sample (no AI)'
+          : result.reused
+            ? `Reused live result (${result.preview.model_name})`
+            : `Live AI (${result.preview.model_name})`}</span
+      >
     </div>
     <div class="card pad between">
       <label class="grow">Project title<input maxlength="150" bind:value={title} /></label><button

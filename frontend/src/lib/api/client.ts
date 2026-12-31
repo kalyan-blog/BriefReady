@@ -33,11 +33,13 @@ export async function api<T>(path: string, method = 'GET', body?: unknown): Prom
   }
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
+    const fallback =
+      response.status === 502 || response.status === 503 || response.status === 504
+        ? 'The API server may be starting up (free-tier cold start). Please retry in a few seconds.'
+        : 'The service could not complete this request.';
     throw new ApiError(
       response.status,
-      typeof problem?.detail === 'string'
-        ? problem.detail
-        : 'The service could not complete this request.'
+      typeof problem?.detail === 'string' ? problem.detail : fallback
     );
   }
   return response.status === 204 ? (undefined as T) : await response.json();

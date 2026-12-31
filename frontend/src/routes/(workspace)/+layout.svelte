@@ -91,6 +91,12 @@
       </div>
     </aside>
     <main>
+      {#if account.user.is_demo}
+        <div class="notice mb-5" role="status">
+          <strong>Signed in to the demo.</strong> Sample projects only. No live AI. Your edits expire on sign-out
+          or after two hours.
+        </div>
+      {/if}
       {#if error}<div role="alert" class="error mb-4">{error}</div>{/if}{@render children()}
     </main>
   </div>

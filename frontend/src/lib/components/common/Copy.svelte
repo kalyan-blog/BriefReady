@@ -14,7 +14,7 @@
   }
 </script>
 
-<button class="btn" disabled={!text} onclick={copy}
+<button type="button" class="btn" disabled={!text} onclick={copy}
   >{#if feedback === 'Copied'}<Check size={16} />{:else}<Copy size={16} />{/if}<span aria-live="polite"
     >{feedback || label}</span
   ></button

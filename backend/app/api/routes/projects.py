@@ -50,7 +50,7 @@ def approve(data: Approval, db: DB, user: Owner):
     )
     if (
         not entry
-        or entry.outcome != "preview"
+        or entry.outcome not in ("preview", "cached-preview")
         or entry.created_at < now() - timedelta(hours=1)
         or entry.preview_digest != digest(data.preview)
     ):
@@ -92,7 +92,7 @@ def remove(project_id: UUID, db: DB, user: Owner):
 @router.post("/{project_id}/reanalyze")
 def reanalyze(project_id: UUID, data: Version, db: DB, user: Owner):
     project = owned(db, user.id, project_id, revision=data.revision)
-    preview = analyze(db, user.id, project.original_request, False)["preview"]
+    preview = analyze(db, user, project.original_request, False)["preview"]
     project = owned(db, user.id, project_id, True, data.revision)
     service.apply_run(db, project, preview)
     db.commit()

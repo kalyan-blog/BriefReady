@@ -14,6 +14,10 @@ class User(Base):
     password_hash: Mapped[str]
     show_evidence: Mapped[bool] = mapped_column(default=True)
 
+    @property
+    def is_demo(self) -> bool:
+        return self.password_hash == "!demo-visitor"
+
 
 class LoginSession(Base):
     __tablename__ = "login_sessions"

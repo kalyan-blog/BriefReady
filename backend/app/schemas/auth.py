@@ -27,6 +27,7 @@ class Profile(BaseModel):
 class Account(Profile):
     model_config = ConfigDict(from_attributes=True)
     email: EmailStr
+    is_demo: bool = False
 
 
 class ChangePassword(BaseModel):
@@ -36,3 +37,9 @@ class ChangePassword(BaseModel):
 
 class Reset(BaseModel):
     email: EmailStr
+
+
+class ResetConfirm(BaseModel):
+    email: EmailStr
+    otp: Annotated[str, StringConstraints(strip_whitespace=True, min_length=4, max_length=12)]
+    new_password: Password

@@ -57,19 +57,19 @@ def view(db, project):
         .mappings()
         .all()
     )
-    return dict(
-        id=project.id,
-        title=project.title,
-        revision=project.revision,
-        original_request=project.original_request,
-        status=project.status,
-        updated_at=project.updated_at,
-        requirements=items,
-        questions=questions(db, project),
-        brief=current,
-        critical=critical([effective(r) for r in items]),
-        history=history,
-    )
+    return {
+        "id": project.id,
+        "title": project.title,
+        "revision": project.revision,
+        "original_request": project.original_request,
+        "status": project.status,
+        "updated_at": project.updated_at,
+        "requirements": items,
+        "questions": questions(db, project),
+        "brief": current,
+        "critical": critical([effective(r) for r in items]),
+        "history": history,
+    }
 
 
 def touch(project):

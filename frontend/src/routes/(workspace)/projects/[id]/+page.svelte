@@ -52,7 +52,7 @@
   );
   const tabs = ['Requirements', 'Questions', 'Checklist', 'Project brief', 'History'];
   beforeNavigate(({ cancel, willUnload }) => {
-    if (dirty && (willUnload || !confirm('Discard unsaved changes?'))) cancel();
+    if (account.user && dirty && (willUnload || !confirm('Discard unsaved changes?'))) cancel();
   });
   async function action(fn: () => Promise<Project>, success = 'Changes saved.') {
     if (busy) return;
@@ -144,7 +144,9 @@
         disabled={dirty || busy}
         action={() =>
           action(() => api.reanalyze(p!), 'New analysis saved. Your previous version is in History.')}
-        detail="The original text will be sent to Google Gemini again. This uses one analysis. Your saved edits, checked items and earlier versions are kept."
+        detail={account.user?.is_demo
+          ? 'Rebuild this curated sample without calling AI. Saved edits, checked items and earlier versions are kept.'
+          : 'The original text will be sent to Google Gemini again. This uses one analysis. Your saved edits, checked items and earlier versions are kept.'}
         ><RefreshCw size={16} />Reanalyze</Confirm
       >
     </div>

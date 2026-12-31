@@ -13,7 +13,7 @@ test('client request to saved review, history and deletion', async ({ page, cont
   await page.getByRole('link', { name: 'Create account' }).click();
   await page.getByLabel('Full name').fill('Sam Carter');
   await page.getByLabel('Email address').fill('sam' + Date.now() + '@example.com');
-  await page.locator('#password').fill('Sample-Test-Password!');
+  await page.locator('#password').fill(crypto.randomUUID());
   await click('Create account');
   await expect(page.getByRole('heading', { name: 'Welcome, Sam' })).toBeVisible({ timeout: 15000 });
   await page.getByRole('link', { name: 'Analyze a request' }).click();

@@ -12,10 +12,12 @@
   import { account } from '#lib/stores/account.svelte.ts';
   import { message } from '#lib/api/client.ts';
   import { projects, remove } from '#lib/api/projects.ts';
+  import { followProjects } from '#lib/api/feed.ts';
   import type { Summary } from '#lib/types/index.ts';
   import { date, time } from '#lib/utils/index.ts';
   import Confirm from '../common/Confirm.svelte';
   let { dashboard = false }: { dashboard?: boolean } = $props();
+  let live = $state('');
   let data = $state<Summary[]>([]),
     error = $state(''),
     loading = $state(true),
@@ -46,15 +48,18 @@
       icon: Gauge
     }
   ]);
-  async function load() {
-    loading = true;
+  let generation = 0;
+  async function load(background: boolean | Event = false) {
+    const current = ++generation;
+    if (background !== true) loading = true;
     error = '';
     try {
-      data = await projects();
+      const latest = await projects();
+      if (current === generation) data = latest;
     } catch (e) {
-      error = message(e);
+      if (current === generation) error = message(e);
     } finally {
-      loading = false;
+      if (current === generation) loading = false;
     }
   }
   async function del(id: string) {
@@ -67,6 +72,10 @@
   }
   onMount(() => {
     void load();
+    return followProjects(
+      () => void load(true),
+      (value) => (live = value)
+    );
   });
 </script>
 
@@ -74,6 +83,7 @@
   <div class="min-w-0">
     <h1 class="wrap">{dashboard ? 'Welcome, ' + account.user?.name.split(' ')[0] : 'Projects'}</h1>
     <p>{dashboard ? 'Here’s where your projects stand.' : 'Search and manage your saved analyses.'}</p>
+    {#if live}<small role="status">{live}</small>{/if}
   </div>
   <a class="btn primary" href="/analyze"><Plus size={18} />New analysis</a>
 </div>
@@ -112,7 +122,11 @@
       <section class="card empty">
         <FolderOpen size={38} />
         <h2>Your first brief starts here</h2>
-        <p>Paste a client request, review the evidence and save your first project.</p>
+        <p>
+          {account.user?.is_demo
+            ? 'Choose a sample request and save a project to start reviewing.'
+            : 'Paste a client request, review the evidence and save your first project.'}
+        </p>
         <a class="btn primary" href="/analyze">Analyze a request <ChevronRight size={16} /></a>
       </section>
     {:else}

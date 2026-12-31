@@ -58,9 +58,8 @@
           bind:value={draft.user_status_override}
           disabled={busy}
           class="w-full"
-          ><option value={null}>Use AI status ({item.ai_status})</option>{#each statuses as s}<option
-              value={s}>{s}</option
-            >{/each}</select
+          ><option value={null}>Use original status ({item.ai_status})</option
+          >{#each statuses as s}<option value={s}>{s}</option>{/each}</select
         ></label
       >
       <small>Unsaved changes · Your edits are separate from the original evidence.</small>
@@ -74,7 +73,7 @@
     </div>
   {:else}<h3 class="wrap">{item.requirement_text}</h3>{/if}
   {#if item.user_modified}<p class="small wrap">
-      Original AI assessment · {item.ai_status} · {item.ai_text}
+      Original assessment · {item.ai_status} · {item.ai_text}
     </p>{/if}
   {#if item.source_quote}
     <button class="quote" onclick={select}

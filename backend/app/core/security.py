@@ -24,12 +24,20 @@ def verify(encoded: str, password: str):
         return False
 
 
-def issue(db: Session, response: Response, user_id: UUID, session: LoginSession | None = None):
+def issue(
+    db: Session,
+    response: Response,
+    user_id: UUID,
+    session: LoginSession | None = None,
+    *,
+    lifetime: timedelta | None = None,
+):
     cfg = settings()
     start = now()
     if not session:
         session = LoginSession(
-            user_id=user_id, expires_at=start + timedelta(days=cfg.refresh_token_expire_days)
+            user_id=user_id,
+            expires_at=start + (lifetime or timedelta(days=cfg.refresh_token_expire_days)),
         )
         db.add(session)
     session.refresh_id = uuid4()

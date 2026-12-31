@@ -22,9 +22,11 @@ def client():
 
 
 def signup(client):
-    user = dict(
-        name="Alex", email=f"{secrets.token_hex(8)}@example.com", password=secrets.token_urlsafe(14)
-    )
+    user = {
+        "name": "Alex",
+        "email": f"{secrets.token_hex(8)}@example.com",
+        "password": secrets.token_urlsafe(14),
+    }
     assert client.post("auth/register", json=user).status_code == 201
     return user
 

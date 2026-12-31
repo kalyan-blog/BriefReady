@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "@neon/config": "^1.20.2",
+    "@neon/env": "^2.2.3",
+    "@neon/realtime": "^0.3.1"
+  },
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "dev": "npm --prefix frontend run dev",
+    "lint": "npm --prefix frontend run lint",
+    "start": "npm --prefix frontend run preview -- --port 5173"
+  }
+}

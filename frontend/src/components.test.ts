@@ -4,12 +4,17 @@ import Badge from '#lib/components/common/Badge.svelte';
 import Copy from '#lib/components/common/Copy.svelte';
 import AuthForm from '#lib/components/common/AuthForm.svelte';
 import Analyze from './routes/(workspace)/analyze/+page.svelte';
-import { authenticate } from '#lib/api/auth.ts';
+import { authenticate, confirmReset, demoLogin, requestReset } from '#lib/api/auth.ts';
 import { analyze } from '#lib/api/analysis.ts';
 import { ApiError } from '#lib/api/client.ts';
 vi.mock('$app/env/public', () => ({ PUBLIC_API_BASE_URL: 'http://localhost:8000/api/v1' }));
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), beforeNavigate: vi.fn() }));
-vi.mock('#lib/api/auth.ts', () => ({ authenticate: vi.fn() }));
+vi.mock('#lib/api/auth.ts', () => ({
+  authenticate: vi.fn(),
+  demoLogin: vi.fn(async () => null),
+  requestReset: vi.fn(),
+  confirmReset: vi.fn()
+}));
 vi.mock('#lib/api/analysis.ts', () => ({
   analyze: vi.fn(),
   limits: async () => ({ max_request_length: 15000 })
@@ -34,6 +39,17 @@ describe('review controls', () => {
   });
 });
 describe('authentication', () => {
+  it('loads public demo details, fills the standard form and handles a declined login', async () => {
+    const demo = { email: 'visitor@example.com', password: crypto.randomUUID() };
+    vi.mocked(demoLogin).mockResolvedValueOnce(demo);
+    vi.mocked(authenticate).mockRejectedValueOnce(new ApiError(503, 'Demo unavailable'));
+    render(AuthForm, { mode: 'login' });
+    await fireEvent.click(await screen.findByRole('button', { name: 'Login with Demo Account' }));
+    expect(screen.getByLabelText('Email address')).toHaveValue(demo.email);
+    expect(screen.getByLabelText('Password')).toHaveValue(demo.password);
+    expect(authenticate).toHaveBeenCalledWith('login', demo);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Demo unavailable');
+  });
   it('validates before registration', async () => {
     render(AuthForm, { mode: 'register' });
     await fireEvent.click(screen.getByText('Create account'));
@@ -49,6 +65,34 @@ describe('authentication', () => {
     await fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'example' } });
     await fireEvent.click(screen.getByText('Sign in'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid credentials');
+  });
+  it('supports two-step OTP password reset and surfaces 501 when unconfigured', async () => {
+    vi.mocked(requestReset).mockRejectedValueOnce(
+      new ApiError(501, 'Password reset email is not configured.')
+    );
+    render(AuthForm, { mode: 'forgot-password' });
+    await fireEvent.input(screen.getByLabelText('Email address'), {
+      target: { value: 'user@example.com' }
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Request reset code' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('not configured');
+    vi.mocked(requestReset).mockResolvedValueOnce({
+      message: 'Code sent via shared SMTP.',
+      method: 'email_otp',
+      delivery: 'shared_smtp'
+    });
+    vi.mocked(confirmReset).mockResolvedValueOnce(undefined);
+    await fireEvent.click(screen.getByRole('button', { name: 'Request reset code' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Code sent');
+    await fireEvent.input(screen.getByLabelText('Verification code'), {
+      target: { value: '123456' }
+    });
+    await fireEvent.input(screen.getByLabelText('New password'), {
+      target: { value: 'NewStrongPass123!' }
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Reset password' }));
+    expect(confirmReset).toHaveBeenCalledWith('user@example.com', '123456', 'NewStrongPass123!');
+    expect(await screen.findByRole('status')).toHaveTextContent('Password updated');
   });
 });
 describe('analysis', () => {

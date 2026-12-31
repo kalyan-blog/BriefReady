@@ -3,11 +3,11 @@ services:
   - type: web
     name: briefready-api
     runtime: python
-    plan: 0.5c-512mb
+    plan: free
     rootDir: backend
     buildCommand: python -m pip install -r requirements.txt
-    preDeployCommand: python -m alembic upgrade head
-    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log
+    # Free tier does not support preDeployCommand; run idempotent migrations on startup.
+    startCommand: python -m alembic upgrade head && python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log
     healthCheckPath: /api/v1/health
     autoDeployTrigger: checksPass
     envVars:
@@ -17,11 +17,36 @@ services:
         value: 3.13.14
       - key: SECRET_KEY
         generateValue: true
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DAILY_QUOTA
+        value: "20"
+      - key: DEMO_DAILY_QUOTA
+        value: "20"
+      - key: COOLDOWN_SECONDS
+        value: "10"
+      - key: DEMO_COOLDOWN_SECONDS
+        value: "2"
+      - key: GEMINI_TIMEOUT_SECONDS
+        value: "30"
+      - key: GEMINI_MAX_OUTPUT_TOKENS
+        value: "4096"
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: GEMINI_MODEL
-        sync: false
       - key: FRONTEND_URL
         sync: false
+      # Optional Neon Auth, Realtime, and public demo settings (configure in Render Dashboard):
+      # - NEON_AUTH_BASE_URL
+      # - NEON_REALTIME_URL
+      # - NEON_REALTIME_SECRET
+      # - NEON_BRANCH_ID
+      # - NEON_FUNCTION_HOST_SUFFIX
+      # - DEMO_EMAIL
+      # - DEMO_PUBLIC_PASSWORD
+      # - DEMO_NEON_PASSWORD

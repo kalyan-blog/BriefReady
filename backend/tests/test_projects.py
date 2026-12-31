@@ -34,21 +34,23 @@ def test_review(client, approval):
     assert p["brief"]["readiness_score"] == 49.2
     r = p["requirements"][2]
     url = "requirements/" + r["id"]
-    edit = dict(
-        requirement_text="No payments in scope",
-        user_status_override="CONFIRMED",
-        revision=p["revision"],
-    )
+    edit = {
+        "requirement_text": "No payments in scope",
+        "user_status_override": "CONFIRMED",
+        "revision": p["revision"],
+    }
     p = client.put(url, json=edit).json()
     assert p["requirements"][2]["user_modified"]
     assert p["requirements"][2]["ai_status"] == "UNCLEAR"
     assert p["requirements"][2]["effective_status"] == "CONFIRMED"
     assert client.put(url, json=edit).status_code == 409
     content = p["brief"]["brief_content"] | {"objective": "Custom brief"}
-    p = client.put(path + "/brief", json=dict(revision=p["revision"], brief_content=content)).json()
+    p = client.put(
+        path + "/brief", json={"revision": p["revision"], "brief_content": content}
+    ).json()
     qurl = path + "/questions/" + p["questions"][0]["id"]
-    p = client.put(qurl, json=dict(revision=p["revision"], is_answered=True)).json()
-    p = client.post(path + "/reanalyze", json=dict(revision=p["revision"])).json()
+    p = client.put(qurl, json={"revision": p["revision"], "is_answered": True}).json()
+    p = client.post(path + "/reanalyze", json={"revision": p["revision"]}).json()
     assert len(p["history"]) == 2
     assert p["requirements"][2]["requirement_text"] == edit["requirement_text"]
     assert p["brief"]["objective"] == "Custom brief"
@@ -56,7 +58,7 @@ def test_review(client, approval):
     run = client.get(path + "/runs/1").json()
     assert run["analysis_result"]["requirements"][2]["status"] == "UNCLEAR"
     assert run["workspace_snapshot"]["brief"]["objective"] == "Custom brief"
-    p = client.put(path, json=dict(title="Site", revision=p["revision"])).json()
+    p = client.put(path, json={"title": "Site", "revision": p["revision"]}).json()
     assert p["title"] == "Site"
     assert client.delete(url + "?revision=" + str(p["revision"])).is_success
     assert client.delete(path).status_code == 204

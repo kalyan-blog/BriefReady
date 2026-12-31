@@ -1,4 +1,4 @@
-export type User = { name: string; email: string; show_evidence: boolean };
+export type User = { name: string; email: string; show_evidence: boolean; is_demo: boolean };
 export type Status = 'CONFIRMED' | 'UNCLEAR' | 'MISSING';
 export const statuses: Status[] = ['CONFIRMED', 'UNCLEAR', 'MISSING'];
 export const sections = {
@@ -44,7 +44,7 @@ export type Preview = {
   readiness_score: number;
   critical: string[];
 };
-export type Approval = { analysis_id: string; preview: Preview };
+export type Approval = { analysis_id: string; preview: Preview; reused?: boolean };
 export type Summary = {
   id: string;
   title: string;

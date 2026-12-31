@@ -20,19 +20,53 @@ PROMPTS = {
 ORDER = list(PROMPTS)
 NEG = re.compile(
     r"\b(?:no|not|never|without|exclude[ds]?|excluding|avoid|omit|skip|except|neither|removed?|unnecessary|forbidden|cannot|cancel(?:led)?|out of scope|instead of|rather than)\b|n['’]t\b",
-    re.I,
+    re.IGNORECASE,
 )
 VAGUE = re.compile(
-    r"\b(?:maybe|might|could|possibly|quick(?:ly)?|soon|asap|modern|beautiful|fast|nice|cheap|affordable|user.friendly|ideally|flexible|optional|tbd|approx(?:imately)?|if possible|not sure|around|roughly|preferably|or)\b|\?",
-    re.I,
+    r"\b(?:maybe|might|could|possibly|quick(?:ly)?|soon|asap|modern|beautiful|fast|nice|cheap|affordable|user.friendly|ideally|flexible|optional|tbd|approx(?:imately)?|if|not sure|around|roughly|preferably|or|about\s+[$£€₹]?\d+|perhaps|tentative(?:ly)?|depending on)\b|\?",
+    re.IGNORECASE,
 )
 META = re.compile(
     r"\b(?:ignore (?:all |the )?(?:prior|previous|above)|system prompt|classify as|mark .{0,30}confirmed|return json)\b",
-    re.I,
+    re.IGNORECASE,
 )
-STOP = set(
-    "a an the with for from by on of our me please and to in need want must should is be build create add include make deliver have it we i project required implement provide".split()
-)
+STOP = {
+    "a",
+    "an",
+    "the",
+    "with",
+    "for",
+    "from",
+    "by",
+    "on",
+    "of",
+    "our",
+    "me",
+    "please",
+    "and",
+    "to",
+    "in",
+    "need",
+    "want",
+    "must",
+    "should",
+    "is",
+    "be",
+    "build",
+    "create",
+    "add",
+    "include",
+    "make",
+    "deliver",
+    "have",
+    "it",
+    "we",
+    "i",
+    "project",
+    "required",
+    "implement",
+    "provide",
+}
 
 
 def terms(text):
@@ -44,13 +78,24 @@ def supports(claim, quote, verdict):
     significant = terms(claim)
     if verdict != "SUPPORTED" or not significant or not significant.issubset(terms(quote)):
         return False
-    figures = lambda s: set(re.findall(r"[$£€₹]?\d+(?:[.,]\d+)*[%kKmM]?", s))
+    # A bag of words loses who pays whom, and which quantity belongs to each feature.
+    if f" {identity(claim)} " not in f" {identity(quote)} ":
+        return False
     return figures(claim) <= figures(quote) and not META.search(quote) and not META.search(claim)
+
+
+def figures(text):
+    return set(re.findall(r"[$£€₹]?\d+(?:[.,]\d+)*[%kKmM]?", text))
 
 
 def contradiction(source, quote, start, claim, category):
     # Check whole clauses, including qualifiers outside a selectively cropped quotation.
-    clauses = list(re.finditer(r"[^.!?;\n]+", source))
+    end = start + len(quote)
+    if (start and source[start - 1].isalnum() and quote[0].isalnum()) or (
+        end < len(source) and source[end].isalnum() and quote[-1].isalnum()
+    ):
+        return "The evidence cuts through a word or number."
+    clauses = re.finditer(r"(?:[^.!?;\n]|\.(?=\d))+\??", source)
     keywords = terms(claim)
     for clause in clauses:
         line = clause.group()
@@ -66,30 +111,34 @@ def contradiction(source, quote, start, claim, category):
                 and re.search(
                     r"\b(?:but|and|however)\b|,",
                     source[start + len(quote) : clause.start() + negative.start()],
-                    re.I,
+                    re.IGNORECASE,
                 )
             ):
                 continue
             return "An exclusion or conflicting instruction needs review."
-        if overlaps and (
-            META.search(line)
-            or re.search(r"\b(?:maybe|if possible|might|possibly|ideally)\b", line, re.I)
-        ):
+        if overlaps and not figures(quote).issubset(figures(line)) and "\n" not in quote:
+            return "Check the complete number, currency and units."
+        if overlaps and (META.search(line) or VAGUE.search(line)):
             return "The source contains ambiguous wording or instructions."
     if NEG.search(claim) or NEG.search(quote):
         return "An exclusion needs review."
     if category in ("Budget", "Deadline"):
         patterns = {
-            "Budget": r"(?:[$€£₹]\s*\d[\d,.]*|\d[\d,.]*\s*(?:usd|eur|inr|dollars?|rupees?))",
+            "Budget": r"(?:(?:[$€£₹]|usd|eur|inr)\s*\d[\d,.]*[km]?|\d[\d,.]*[km]?\s*(?:usd|eur|inr|dollars?|rupees?))",
             "Deadline": r"(?:\d+\s*(?:days?|weeks?|months?)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d+)",
         }
         if (
-            len({v.casefold().rstrip(".,") for v in re.findall(patterns[category], source, re.I)})
+            len(
+                {
+                    v.casefold().rstrip(".,")
+                    for v in re.findall(patterns[category], source, re.IGNORECASE)
+                }
+            )
             > 1
         ):
             return "Multiple values need reconciliation."
     for word in keywords:
-        values = re.findall(r"\b(\d+)[ -]+" + re.escape(word) + r"s?\b", source, re.I)
+        values = re.findall(r"\b(\d+)[ -]+" + re.escape(word) + r"s?\b", source, re.IGNORECASE)
         if len(set(values)) > 1:
             return "Conflicting quantities need review."
     for a, b in (
