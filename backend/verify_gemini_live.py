@@ -162,7 +162,11 @@ def main():
         try:
             reg = client.post(
                 "auth/register",
-                json={"email": email, "name": "Gemini Live QA", "password": secrets.token_urlsafe(24)},
+                json={
+                    "email": email,
+                    "name": "Gemini Live QA",
+                    "password": secrets.token_urlsafe(24),
+                },
             )
             reg.raise_for_status()
             with SessionLocal() as db:

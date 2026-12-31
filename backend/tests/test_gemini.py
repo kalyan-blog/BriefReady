@@ -196,6 +196,13 @@ def test_health_reports_ai_configuration(client):
     assert data["ai_model"] == "fixture-model"
 
 
+def test_health_only_reports_a_valid_short_render_revision(client, monkeypatch):
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc12345" * 5)
+    assert client.get("health").json()["revision"] == "abc12345abc1"
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "unexpected value")
+    assert "revision" not in client.get("health").json()
+
+
 def test_provider_schema_strips_state_explosion_keywords():
     from app.schemas.analysis import Verification
 

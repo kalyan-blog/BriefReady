@@ -105,3 +105,40 @@ def test_rollback(client, approval, monkeypatch):
             client.post("projects", json=approval)
     assert client.get("projects").json() == []
     assert client.post("projects", json=approval).status_code == 201
+
+
+def test_reanalysis_preserves_answer_when_only_final_period_changes(client, approval, monkeypatch):
+    saved = client.post("projects", json=approval).json()
+    path = "projects/" + saved["id"]
+    question = next(q for q in saved["questions"] if "online payment" in q["question"])
+    saved = client.put(
+        path + "/questions/" + question["id"],
+        json={"is_answered": True, "revision": saved["revision"]},
+    ).json()
+
+    def punctuation_change(source):
+        extracted, verdicts = fixture(source)
+        extracted.items[2].requirement_text += "."
+        return extracted, verdicts
+
+    monkeypatch.setattr(gemini_service, "generate", punctuation_change)
+    updated = client.post(path + "/reanalyze", json={"revision": saved["revision"]}).json()
+    assert next(q for q in updated["questions"] if q["id"] == question["id"])["is_answered"]
+
+
+def test_persisted_preview_respects_analysis_version(client, approval, monkeypatch):
+    from app.services import extraction_service
+
+    assert client.post("projects", json=approval).status_code == 201
+    extraction_service.clear_cache()
+    body = {"original_request": BAKERY}
+    assert client.post("analyze", json=body).json()["reused"]
+    monkeypatch.setattr(gemini_service, "PROMPT_VERSION", "test-next-version")
+    assert not client.post("analyze", json=body).json()["reused"]
+
+
+def test_question_comparison_preserves_meaningful_punctuation():
+    key = project_service.question_key
+    assert key("Clarify “Include the gallery.”?") == key("Clarify “Include the gallery”?")
+    assert key("Clarify “Pay $400”?") != key("Clarify “Pay €400”?")
+    assert key("Clarify “At least 90%”?") != key("Clarify “At least 90”?")

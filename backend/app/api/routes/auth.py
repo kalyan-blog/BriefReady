@@ -38,6 +38,10 @@ def register(data: Registration, db: DB, response: Response):
     if data.email.lower() == settings().demo_email:
         raise HTTPException(409, "This email is reserved for the demo.")
     if settings().neon_auth_base_url:
+        # Avoid creating an orphan provider identity for a pre-existing local account.
+        if db.scalar(select(User.id).where(User.email == data.email.lower())):
+            raise HTTPException(409, "This email is already registered.")
+        db.commit()
         with identity(data.email.lower(), data.password, data.name) as (subject, _, _client):
             user = User(id=subject, name=data.name, email=data.email.lower(), password_hash="!neon")
     else:
@@ -58,7 +62,11 @@ def register(data: Registration, db: DB, response: Response):
 def login(data: Login, db: DB, response: Response):
     if data.email.lower() == settings().demo_email:
         return demo.login(db, response, data.password)
-    if settings().neon_auth_base_url:
+    # Existing Argon2 accounts keep their original identity when Neon Auth is enabled.
+    # Never try a second provider after credentials have been rejected.
+    user = db.scalar(select(User).where(User.email == data.email.lower()))
+    if settings().neon_auth_base_url and not (user and user.password_hash.startswith("$argon2")):
+        db.commit()
         with identity(data.email.lower(), data.password) as (subject, name, _client):
             user = db.get(User, subject)
             if user is None:
@@ -78,7 +86,6 @@ def login(data: Login, db: DB, response: Response):
                 db.rollback()
                 raise HTTPException(409, "An existing account uses this email.") from None
             return user
-    user = db.scalar(select(User).where(User.email == data.email.lower()))
     if not verify(user.password_hash if user else DUMMY, data.password) or not user:
         raise HTTPException(401, "Email or password is incorrect.")
     # Serialize password changes with issuing sessions after verification.

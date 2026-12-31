@@ -135,3 +135,63 @@ def test_scope_only_and_semantic_veto():
     )
     assert readiness(assess("Business card", extraction, {0: "SUPPORTED"})) == 100
     assert readiness(assess("Business card", extraction, {0: "UNSUPPORTED"})) == 50
+
+
+@pytest.mark.parametrize(
+    "source,claim,quote,category,status",
+    [
+        (
+            "Build a site with a portfolio gallery.",
+            "Include a portfolio gallery.",
+            "portfolio gallery",
+            "Features",
+            "CONFIRMED",
+        ),
+        (
+            "Include a contact form.",
+            "Include an encrypted contact form.",
+            "contact form",
+            "Features",
+            "UNCLEAR",
+        ),
+        ("Add a menu and maybe payments later.", "menu", "menu", "Features", "CONFIRMED"),
+        ("Add a menu and maybe payments later.", "payments", "payments", "Features", "UNCLEAR"),
+        ("Add a menu or maybe payments.", "menu", "menu", "Features", "UNCLEAR"),
+        (
+            "Launch by October 15. Alder Studio supplies final copy and photography by September 20.",
+            "Launch by October 15",
+            "Launch by October 15",
+            "Deadline",
+            "CONFIRMED",
+        ),
+        (
+            "Launch by October 15. Change the launch to September 20.",
+            "Launch by October 15",
+            "Launch by October 15",
+            "Deadline",
+            "UNCLEAR",
+        ),
+        (
+            "Launch by October 15, 2027. Actually launch by October 15, 2028.",
+            "Launch by October 15, 2027",
+            "Launch by October 15, 2027",
+            "Deadline",
+            "UNCLEAR",
+        ),
+    ],
+)
+def test_independent_decisions(source, claim, quote, category, status):
+    extraction = Extraction(
+        applicable=[category],
+        items=[
+            {
+                "category": category,
+                "kind": "decision",
+                "status": "CONFIRMED",
+                "requirement_text": claim,
+                "source_quote": quote,
+            }
+        ],
+    )
+    assert assess(source, extraction, {0: "SUPPORTED"})[0].status == status
+    assert assess(source, extraction, {0: "AMBIGUOUS"})[0].status == "UNCLEAR"

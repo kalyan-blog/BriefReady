@@ -88,6 +88,4 @@ def reset_password_with_otp(email: str, otp: str, new_password: str) -> None:
                 )
             response.raise_for_status()
         except httpx.HTTPError:
-            raise HTTPException(
-                503, "Password reset service is temporarily unavailable."
-            ) from None
+            raise HTTPException(503, "Password reset service is temporarily unavailable.") from None

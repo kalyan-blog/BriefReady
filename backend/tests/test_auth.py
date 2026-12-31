@@ -51,6 +51,21 @@ def test_production_cookies(client, monkeypatch):
     assert client.get("https://localhost:8000/api/v1/auth/me").is_success
 
 
+def test_existing_local_user_after_neon_is_enabled(client, monkeypatch):
+    from unittest.mock import Mock
+
+    user = signup(client)
+    assert client.post("auth/logout").status_code == 204
+    provider = Mock(side_effect=AssertionError("Local credentials must stay local"))
+    monkeypatch.setattr(settings(), "neon_auth_base_url", "https://auth.example.com/neondb/auth")
+    monkeypatch.setattr("app.api.routes.auth.identity", provider)
+    assert client.post("auth/register", json=user).status_code == 409
+    assert client.post("auth/login", json={**user, "password": "wrong"}).status_code == 401
+    assert client.post("auth/login", json=user).status_code == 200
+    assert client.get("auth/me").json()["email"] == user["email"]
+    assert provider.call_count == 0
+
+
 def test_neon_otp_password_reset_revokes_sessions(client, monkeypatch):
     from unittest.mock import Mock
 

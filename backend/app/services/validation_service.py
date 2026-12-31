@@ -79,13 +79,28 @@ def supports(claim, quote, verdict):
     if verdict != "SUPPORTED" or not significant or not significant.issubset(terms(quote)):
         return False
     # A bag of words loses who pays whom, and which quantity belongs to each feature.
-    if f" {identity(claim)} " not in f" {identity(quote)} ":
+    phrase = identity(claim)
+    # The model often turns a quoted list item ("contact form") into a standalone
+    # instruction ("Include a contact form"). Keep the entire noun phrase in order.
+    phrase = re.sub(r"^(?:include|add) (?:(?:a|an|the) )?", "", phrase)
+    if f" {phrase} " not in f" {identity(quote)} ":
         return False
     return figures(claim) <= figures(quote) and not META.search(quote) and not META.search(claim)
 
 
 def figures(text):
     return set(re.findall(r"[$£€₹]?\d+(?:[.,]\d+)*[%kKmM]?", text))
+
+
+INPUT_HANDOFF = re.compile(
+    r"\b(?:suppl(?:y|ies)|provides?|sends?)\b[^.!?;\n]*"
+    r"\b(?:copy|photos?|photography|assets?|logos?|content|credentials|materials?)\b",
+    re.IGNORECASE,
+)
+DELIVERY = re.compile(
+    r"\b(?:launch|deliver\w*|release|deadline|finish|complete|due)\b", re.IGNORECASE
+)
+OPTIONAL_ADDITION = re.compile(r"\band\s+(?:maybe|possibly|perhaps|optionally)\b", re.IGNORECASE)
 
 
 def contradiction(source, quote, start, claim, category):
@@ -97,9 +112,16 @@ def contradiction(source, quote, start, claim, category):
         return "The evidence cuts through a word or number."
     clauses = re.finditer(r"(?:[^.!?;\n]|\.(?=\d))+\??", source)
     keywords = terms(claim)
+    date_context = []
     for clause in clauses:
         line = clause.group()
         overlaps = clause.start() < start + len(quote) and clause.end() > start
+        # A client sending artwork is a dependency, not a second delivery deadline.
+        # Retain the actual evidence and any sentence that also mentions delivery.
+        if category == "Deadline" and (
+            overlaps or not INPUT_HANDOFF.search(line) or DELIVERY.search(line)
+        ):
+            date_context.append(line)
         relevant = (
             keywords - {"online", "digital", "new", "custom", "website", "web"} or keywords
         ) & terms(line)
@@ -118,20 +140,28 @@ def contradiction(source, quote, start, claim, category):
             return "An exclusion or conflicting instruction needs review."
         if overlaps and not figures(quote).issubset(figures(line)) and "\n" not in quote:
             return "Check the complete number, currency and units."
-        if overlaps and (META.search(line) or VAGUE.search(line)):
-            return "The source contains ambiguous wording or instructions."
+        if overlaps:
+            # "a menu and maybe payments" qualifies the second feature only.
+            # Preserve qualifiers before the quote, alternatives and questions.
+            extra = OPTIONAL_ADDITION.search(line)
+            relevant_text = line
+            if extra and end <= clause.start() + extra.start() and not line.endswith("?"):
+                relevant_text = line[: extra.start()]
+            if META.search(line) or VAGUE.search(relevant_text):
+                return "The source contains ambiguous wording or instructions."
     if NEG.search(claim) or NEG.search(quote):
         return "An exclusion needs review."
     if category in ("Budget", "Deadline"):
         patterns = {
             "Budget": r"(?:(?:[$€£₹]|usd|eur|inr)\s*\d[\d,.]*[km]?|\d[\d,.]*[km]?\s*(?:usd|eur|inr|dollars?|rupees?))",
-            "Deadline": r"(?:\d+\s*(?:days?|weeks?|months?)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d+)",
+            "Deadline": r"(?:\d+\s*(?:days?|weeks?|months?)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d+(?:,?\s+\d{4})?)",
         }
+        context = ";".join(date_context) if category == "Deadline" else source
         if (
             len(
                 {
                     v.casefold().rstrip(".,")
-                    for v in re.findall(patterns[category], source, re.IGNORECASE)
+                    for v in re.findall(patterns[category], context, re.IGNORECASE)
                 }
             )
             > 1

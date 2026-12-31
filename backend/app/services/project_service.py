@@ -6,6 +6,7 @@ from app.models import AnalysisRun, Clarification, ProjectBrief, Requirement
 from app.schemas.analysis import Assessed
 from app.utils.text_processing import identity
 
+from . import gemini_service
 from .brief_service import build
 from .readiness_service import critical, readiness
 from .validation_service import ORDER
@@ -77,6 +78,11 @@ def touch(project):
     project.updated_at = now()
 
 
+def question_key(prompt: str) -> str:
+    # A final period inside a quoted requirement may vary between model runs.
+    return prompt.removesuffix("”?").removesuffix(".")
+
+
 def sync(db, project):
     db.flush()
     items = rows(db, project)
@@ -91,8 +97,9 @@ def sync(db, project):
         prompt = item.clarification_question if not row.user_modified else None
         prompt = prompt or f"What should be agreed about “{item.requirement_text}”?"
         if q and q.question != prompt:
+            if question_key(q.question) != question_key(prompt):
+                q.is_answered = False
             q.question = prompt
-            q.is_answered = False
         elif not q:
             db.add(
                 Clarification(
@@ -179,7 +186,10 @@ def apply_run(db, project, preview):
             project_id=project.id,
             run_number=previous.run_number + 1 if previous else 1,
             original_request_snapshot=preview.original_request,
-            analysis_result=preview.model_dump(mode="json"),
+            analysis_result={
+                **preview.model_dump(mode="json"),
+                "analysis_version": gemini_service.PROMPT_VERSION,
+            },
             model_name=preview.model_name,
         )
     )

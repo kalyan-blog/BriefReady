@@ -84,7 +84,7 @@ def _find_cached(db: Session, uid: UUID, source: str) -> Preview | None:
         .order_by(AnalysisRun.created_at.desc())
         .limit(1)
     )
-    if saved:
+    if saved and saved.get("analysis_version") == gemini_service.PROMPT_VERSION:
         try:
             preview = Preview.model_validate(saved)
         except ValidationError:
@@ -149,7 +149,9 @@ def analyze(db: Session, user: User, source: str, preview_only=True):
         if reused is not None:
             stats = usage(db, user.id)
             if stats["cached"] >= max(stats["limit"] * 3, 20):
-                raise HTTPException(429, "Daily cached preview limit reached. Resets at midnight UTC.")
+                raise HTTPException(
+                    429, "Daily cached preview limit reached. Resets at midnight UTC."
+                )
             entry = Usage(user_id=user.id, outcome="cached-preview", preview_digest=digest(reused))
             db.add(entry)
             db.commit()
