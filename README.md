@@ -4,11 +4,11 @@
 
 Turn unstructured client requests into evidence-linked, scored, editable project briefs before development begins.
 
-- **Live application**: Pending public deployment approval (local preview: `http://localhost:5173`)
-- **GitHub repository**: https://github.com/kalyan-blog/BriefReady.git
-- **Backend API health (local)**: `http://localhost:8000/api/v1/health`
-- **Status**: Local full-stack verified (`64` automated tests passing, live Gemini `gemini-3.5-flash-lite` verified, `₹0` free-tier configuration ready) · GitHub push and public deployment pending approval
-- **CI workflow**: Configured in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (runs on `push` and `pull_request`; no remote badge asserted until the latest commit is pushed)
+[Open BriefReady AI](https://brief-ready-iota-indol.vercel.app) Â· [Render health](https://briefready-j36w.onrender.com/api/v1/health) Â· [Proxy health](https://brief-ready-iota-indol.vercel.app/api/v1/health) Â· [GitHub Actions](https://github.com/kalyan-blog/BriefReady/actions/workflows/ci.yml)
+
+**31 December 2026 â€” available for a personal-account demonstration.** Registration, sign-in, analysis with Gemini, editing and saving to Neon PostgreSQL passed on the public site. The public demo account, password recovery and live updates are unavailable. Use [Register](https://brief-ready-iota-indol.vercel.app/register) and a synthetic request.
+
+[Production report](PRODUCTION_READINESS.md) Â· [Browser and AI results](DEMO_VERIFICATION.md) Â· [Hackathon kit](docs/HACKATHON_SUBMISSION.md) Â· [Three-minute script](docs/DEMO_SCRIPT.md)
 
 ---
 
@@ -65,22 +65,19 @@ BriefReady AI applies a **two-stage AI + deterministic verification** pipeline r
 
 ## 6. Key Features
 
-| Feature | Verification status | Notes |
+| Feature | Public website | Evidence |
 | --- | --- | --- |
-| User registration & authentication | Verified (local + Neon Auth) | Managed Better Auth exchanged for rotating `HttpOnly` JWT cookies |
-| One-click Demo login | Verified (local + live Neon) | Isolated 2-hour temporary visitor workspace; curated samples only |
-| Project management (CRUD, search, sort, filter) | Verified | Optimistic revision locking (`409` on stale updates), cascading delete |
-| Live AI requirement analysis | Verified (live Gemini) | Direct `gemini-3.5-flash-lite` free tier (`complete`, `incomplete`, `ambiguous` tested) |
-| Requirement readiness score | Verified | Weighted completeness indicator across applicable categories |
-| Requirement editing & status overrides | Verified | Preserves original AI text, AI status, and verbatim quotes; marks `User edited` |
-| Clarification questions & deliverables checklist | Verified | Priority-ordered tracking with clipboard copy support |
-| Evidence extraction & inline highlighting | Verified | Verbatim substring highlights inside the original client request |
-| Editable ten-section project brief | Verified | Custom edits preserved across reanalysis |
-| Analysis history & workspace snapshots | Verified | Read-only immutable snapshots per run with model attribution |
-| Realtime synchronization | Verified (live Neon) | Signed `projectfeed` Function + Neon Realtime across multiple browser tabs |
-| Profile management & password change | Verified | Preferences persisted in PostgreSQL; password change revokes other sessions |
-| Password recovery (Email OTP) | API/UI verified · Inbox delivery **NOT TESTED** | Wired to Neon Auth free `shared` SMTP (`auth@mail.myneon.app`); requires manual mailbox check |
-| Responsive UI | Verified | Desktop (`1360×850`), tablet (`768×1024`), mobile (`375×812`), and `320×700` login with zero overflow |
+| Personal accounts | PASS | Registration, login, cookie rotation, profile and password changes, logout |
+| Project management | PASS | Create, rename, search, sort, filter and delete QA projects |
+| Gemini extraction and verification | PASS with review | Complete, incomplete and ambiguous requests returned source-linked previews |
+| Readiness and evidence | PASS | Status counts, score, quote offsets and highlighted source |
+| Requirements, questions and checklist | PASS | Manual overrides, answers, deliverable tracking and clipboard actions |
+| Project brief and version history | PASS | Edit, cancel, save, copy, reanalyze and view an earlier version |
+| Responsive layout | PASS | Chrome at 390, 768 and 1440 CSS pixels without horizontal overflow |
+| Managed Neon Auth | NOT TESTED on Render | Public registration used local Argon2 credentials stored in Neon PostgreSQL |
+| One-click demo login | BLOCKED | Demo configuration returned null. Local app with live Neon passed |
+| Password recovery | FAIL | Public request returned 501. Inbox delivery and completion are NOT TESTED |
+| Neon Function and Realtime | BLOCKED | Public feed disabled. Local app with the live Function and Realtime passed |
 
 ---
 
@@ -104,8 +101,8 @@ BriefReady AI applies a **two-stage AI + deterministic verification** pipeline r
 | `gemini-3.5-flash-lite` | Active AI model | Free-tier structured-output model (default `minimal` thinking) |
 | PyJWT `2.15.1`, `argon2-cffi` `25.1.0` | Security | Rotating JWT session cookies and local Argon2id hashing |
 | HTTPX `0.29.0` | HTTP client | Calls Neon Auth and `projectfeed` Function |
-| Vercel Hobby (target) | Frontend hosting | Planned free-tier deployment (pending approval) |
-| Render Free (target) | Backend hosting | Planned free-tier deployment via `render.yaml` (pending approval) |
+| Vercel Hobby | Frontend hosting | Live SvelteKit project `brief-ready` |
+| Render | Backend hosting | Live API. Blueprint specifies `plan: free` |
 | Git & GitHub | Version control | Source hosting (`https://github.com/kalyan-blog/BriefReady.git`) |
 | GitHub Actions | CI/CD | Automated Ruff, Pytest, Alembic, svelte-check, ESLint, Vitest, build, E2E |
 | Pytest, Vitest `4`, Playwright `1.56` | Testing | Backend integration, frontend component, and browser E2E suites |
@@ -142,17 +139,17 @@ flowchart LR
 ### How components communicate
 1. The browser calls same-origin `/api/v1/*` routes on SvelteKit. In production, the SvelteKit server proxy forwards requests, `Origin`, `X-BriefReady`, `Content-Type`, and `br_access`/`br_refresh` cookies to `API_ORIGIN` (keeping cookies first-party and eliminating hardcoded `localhost` URLs).
 2. FastAPI validates CSRF headers, origin, and session cookies against `login_sessions` in Neon PostgreSQL.
-3. For authentication and Email OTP password reset, FastAPI calls Neon Auth server-side, verifies the returned identity, closes the temporary provider session, and issues BriefReady's own rotating `HttpOnly` cookies.
+3. When configured for managed authentication and email OTP, FastAPI calls Neon Auth server-side, verifies the returned identity, closes the temporary provider session, and issues BriefReady's own rotating `HttpOnly` cookies.
 4. For analysis, FastAPI checks the per-user cache/saved runs, enforces daily quotas and cooldowns under a row lock, invokes direct Google Gemini twice (extract + verify), runs deterministic Python evidence/conflict checks, computes the readiness score, and builds the draft brief.
-5. For live updates, FastAPI signs a short-lived HMAC request to the `projectfeed` Neon Function, which returns a sealed owner/session-scoped Neon Realtime query so other tabs refresh automatically when projects change.
+5. When the live feed is enabled, FastAPI signs a short-lived HMAC request to the `projectfeed` Neon Function, which returns a sealed owner/session-scoped Neon Realtime query so other tabs refresh automatically when projects change.
 
 ---
 
 ## 9. Application Workflow
 
-Verified against the backend routes and SvelteKit pages:
+This describes the full workflow. Demo samples and live updates require the optional services documented in [production readiness](PRODUCTION_READINESS.md).
 
-1. User registers (`/register`) or logs in (`/login`, personal or one-click demo).
+1. User registers (`/register`) or logs in (`/login`, personal or, when enabled, one-click demo).
 2. User opens **New analysis** (`/analyze`) and submits a raw client request (`20`–`15,000` characters) or selects a curated demo sample.
 3. Backend validates input length, checks per-user cache/DB reuse (personal accounts only), and reserves quota under a PostgreSQL user row lock.
 4. For live requests, FastAPI calls `gemini-3.5-flash-lite` to extract atomic claims and independently audit each non-missing claim against its quote and the full source.
@@ -365,7 +362,7 @@ npm run preview -- --port 5173 --strictPort
 | Variable | Required | Purpose | Safe Example / Placeholder |
 | --- | --- | --- | --- |
 | `PUBLIC_API_BASE_URL` | Yes | Browser API base URL (build-time) | Local: `http://localhost:8000/api/v1` · Prod: `/api/v1` |
-| `API_ORIGIN` | Prod / proxy | Server-only Render backend origin forwarded by `/api/v1/[...path]` | `https://your-backend.onrender.com` |
+| `API_ORIGIN` | Prod / proxy | Server-only Render backend origin forwarded by `/api/v1/[...path]` | `https://briefready-j36w.onrender.com` |
 
 ---
 
@@ -407,6 +404,8 @@ npm run preview -- --port 5173 --strictPort
 
 ## 18. Render Backend Deployment (Free Plan)
 
+[Production API health](https://briefready-j36w.onrender.com/api/v1/health) Â· [Release checks](PRODUCTION_READINESS.md). The steps below describe a fresh deployment.
+
 [`render.yaml`](render.yaml) is preconfigured for Render's Free Web Service (`plan: free`, no credit card required):
 
 1. Push the approved commit to GitHub.
@@ -419,10 +418,8 @@ npm run preview -- --port 5173 --strictPort
 7. Set Health Check Path to `/api/v1/health`.
 8. Configure environment variables securely in the Render Dashboard: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `GEMINI_API_KEY`, `FRONTEND_URL` (your Vercel HTTPS origin), and optional Neon Auth/Realtime/Demo variables (`ENVIRONMENT=production`, `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`, and generated `SECRET_KEY` are set in `render.yaml`).
 9. Deploy and inspect logs to confirm `alembic upgrade head` and Uvicorn startup succeed.
-10. Test `https://<your-render-service>.onrender.com/api/v1/health`.
-11. Note cold starts: Render Free spins down after ~15 minutes idle and takes roughly 15–50 seconds to wake on the next request.
-
-- **Deployed Render URL**: *Pending deployment approval*
+10. Test the direct health endpoint and compare the returned revision with GitHub.
+11. Allow for a cold start. See the [idle test](PRODUCTION_READINESS.md#performance) for the observed timings.
 
 ---
 
@@ -434,16 +431,16 @@ npm run preview -- --port 5173 --strictPort
 4. Build Command: `npm run build` (per [`frontend/vercel.json`](frontend/vercel.json)).
 5. Set environment variables:
    - `PUBLIC_API_BASE_URL=/api/v1`
-   - `API_ORIGIN=https://<your-render-service>.onrender.com`
+   - `API_ORIGIN=https://briefready-j36w.onrender.com`
 6. Deploy and note the assigned `https://*.vercel.app` URL.
 7. Update Render `FRONTEND_URL` to match that exact Vercel HTTPS origin (and restart/redeploy Render if needed).
-8. Register the Vercel HTTPS origin in Neon Auth:
+8. Set `NEON_PROJECT_ID` for your project and register the Vercel HTTPS origin in Neon Auth.
    ```bash
-   neon neon-auth domain add https://<your-app>.vercel.app
+   neon neon-auth domain add https://brief-ready-iota-indol.vercel.app --project-id "$NEON_PROJECT_ID" --branch production
    ```
 9. Open the deployed site in an incognito browser to verify login, cookie persistence, `/api/v1/health` proxying, live Gemini analysis, and Neon Realtime.
 
-- **Deployed Vercel URL**: *Pending deployment approval*
+The [production site](https://brief-ready-iota-indol.vercel.app) is assigned to the `brief-ready` project. Confirm the project and production target before using the Vercel CLI.
 
 ---
 
@@ -482,7 +479,7 @@ All routes are mounted under `/api/v1` (`27` method/path combinations):
 | `DELETE` | `/api/v1/requirements/{requirement_id}` | Remove requirement and exclude from future reanalyses | Owner |
 
 - **Local Swagger UI**: `http://localhost:8000/docs`
-- **Production Swagger UI**: *Available at `https://<your-render-service>.onrender.com/docs` after deployment*
+- **Production Swagger UI**: *Available at `https://briefready-j36w.onrender.com/docs` after deployment*
 
 ---
 
@@ -524,21 +521,15 @@ Captured from the running local production preview (`http://localhost:5173`). Wo
 
 ## 22. Demo Access
 
-- **Local URL**: `http://localhost:5173/login` *(Public URL pending deployment approval)*
-- **Provisioning**: Set `DEMO_EMAIL`, `DEMO_PUBLIC_PASSWORD`, and `DEMO_NEON_PASSWORD` in backend environment and run `python setup_demo.py` from `backend/`.
-- **How to try it**: Open `/login` and click **Login with Demo Account** (credentials load dynamically from `GET /api/v1/auth/demo`; the password value is intentionally omitted from Git).
-- **Sample walkthrough**: Choose **New analysis → Fieldwork conference registration → Build sample preview**, click **Save project**, highlight evidence quotes, edit a requirement, answer a question, check a deliverable, edit **Project brief**, run **Reanalyze**, view **History**, and click **Sign out** to discard the temporary workspace.
+Open [Sign in](https://brief-ready-iota-indol.vercel.app/login) or [Register](https://brief-ready-iota-indol.vercel.app/register). Use a personal session and the synthetic [bakery request](docs/DEMO_SCRIPT.md). Keep sign-in off screen. Save a project ahead of the presentation so you can show the review workflow if the model is unavailable.
+
+The optional demo button appeared only in the configured local integration test. To provision a separate environment, set the three backend `DEMO_*` variables and Neon Auth settings privately, then run `python setup_demo.py` from `backend/`. The demo uses curated examples. Keep provider credentials out of Git and client builds.
 
 ---
 
 ## 23. Testing and Verification
 
-Latest verified results (31 December 2026 — **64 automated tests passing**, zero failures):
-
-- **Backend**: `ruff check` (`All checks passed!`), `pytest -q` (`51 passed, 1 warning in 3.24s`), `alembic check` (`No new upgrade operations detected.`), `smoke.py` (`Database and account checks passed. Neon host. Temporary account removed.`), `verify_gemini_live.py` (`3/3` live documents passed on `gemini-3.5-flash-lite`, `cleanup_verified: true`).
-- **Frontend**: `npm run check` (`0 errors, 0 warnings`), `npm run lint` (`0 errors, 0 warnings`), `npm run test` (`9 passed`), `npm run build` (`✓ built in 1.48s`), `npm run e2e` (`3 passed in 11.7s`), `npm run e2e:live` (`1 passed in 34.5s`).
-- **Responsive UI & latency audit**: Desktop (`1360×850`), tablet (`768×1024`), mobile (`375×812`), and `320×700` login — `0` overflow, `0` console errors, `0` broken links, `0` failed requests.
-- **Security audit**: `0` credential hits across `126` repo files and Git history; `0` leaks across `67` built client assets.
+The release checks on 31 December 2026 passed 64 backend tests, 9 frontend unit tests, 3 isolated browser tests and 1 local browser test connected to live Neon. The production Chrome walkthrough and Gemini measurements are separate from those counts. See the [verification log](DEMO_VERIFICATION.md) for inputs, checks and known failures.
 
 ```powershell
 # Backend (isolated _test database)
@@ -561,7 +552,7 @@ npm.cmd run e2e
 npm.cmd run e2e:live   # requires running local API + preview
 ```
 
-See [DEMO_VERIFICATION.md](DEMO_VERIFICATION.md) and [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) for full outputs, latency tables, the three-minute demo script, and viva Q&A.
+The [submission kit](docs/HACKATHON_SUBMISSION.md) includes the pitch, script and judge questions.
 
 ---
 
@@ -572,32 +563,23 @@ See [DEMO_VERIFICATION.md](DEMO_VERIFICATION.md) and [PRODUCTION_READINESS.md](P
 - **CSRF & CORS**: Every non-GET/HEAD/OPTIONS request requires `X-BriefReady: 1` and an exact match against `FRONTEND_URL` / `ALLOWED_ORIGINS`.
 - **Input validation & safety**: Strict Pydantic bounds (`20`–`15,000` chars, null-byte rejection, `2 MB` body cap), prompt-injection boundary instructions, and independent evidence verification.
 - **User & demo isolation**: Every project/requirement query is owner-scoped (`404` on cross-user access); demo workspaces use isolated temporary visitor rows (`!demo-visitor`) deleted on logout or 2-hour expiry.
-- **Password recovery security**: Anti-enumerating responses, demo account blocked (`403`), single-use expiring OTPs, full `login_sessions` revocation on reset.
+- **Password recovery security when Neon Auth is enabled**: Anti-enumerating responses, demo account blocked (`403`), single-use expiring OTPs, full `login_sessions` revocation on reset.
 - **Quota & secret protection**: Per-user PostgreSQL-serialized daily quotas and cooldowns; `GEMINI_API_KEY` and all DB/signing secrets remain strictly server-side; `.gitignore` and secret scans protect Git history and client bundles.
 
 ---
 
 ## 25. Free-Tier Deployment and Cost
 
-| Service | Selected Plan | Verified Cost | Key Free-Tier Limits |
-| --- | --- | --- | --- |
-| Vercel | Hobby | ₹0 (no card required) | Personal/non-commercial only; 100 GB bandwidth, 1M function/edge requests/mo |
-| Render | Free | ₹0 (no card required) | 512 MB RAM, 750 hrs/mo, sleeps after 15 min idle (~50 s cold start) |
-| Neon | Free | ₹0 (no card required) | PostgreSQL, Managed Better Auth (`shared` SMTP), Functions, Realtime |
-| Google Gemini | Free tier (`gemini-3.5-flash-lite`) | ₹0 (no card required) | Rate-limited RPM/RPD; free-tier prompts may be used to improve Google products |
-| GitHub | Free | ₹0 | Public repository hosting and Actions CI minutes |
-| **Total** | | **₹0** | |
+The target budget is **â‚¹0**. The Vercel project uses Hobby and the Neon organization reported Free. The [Render blueprint](render.yaml) specifies Free. Use the [Gemini free tier](https://ai.google.dev/gemini-api/docs/pricing), respect quotas and stop on rate limits. No billing or upgrades were enabled during verification. Private billing records were not audited.
 
 ---
 
 ## 26. Known Limitations
 
-- **Render Free cold starts**: First request after ~15 minutes idle takes ~15–50 seconds; the SvelteKit proxy waits up to 65 seconds and returns a friendly retry message if still waking.
-- **Gemini free-tier quotas & data terms**: Exceeding RPM/RPD returns HTTP `429`. Users are warned not to submit confidential client data.
-- **Shared SMTP Email OTP**: Neon Auth's `auth@mail.myneon.app` sender is free for development/low-volume testing only (rate-limited, Neon-branded).
-- **Real inbox OTP receipt**: Marked **NOT TESTED** until manually verified against a user-owned mailbox.
-- **Public deployment**: Render Free and Vercel Hobby deployments have not yet been executed (awaiting approval).
-- **In-memory cache**: 1-hour preview cache is process-local and resets on restart/spin-down (saved `AnalysisRun` DB lookups persist).
+- [Render Free](https://render.com/docs/free) can spin down after 15 minutes of inactivity. Warm the API before presenting.
+- The public API currently uses application-managed password hashes. The demo login, OTP recovery and project feed need [Render configuration and retesting](PRODUCTION_READINESS.md#remaining-work).
+- Gemini results vary. Use synthetic requests, inspect quotes and confirm any ambiguous price or date before approving a brief.
+- The in-memory preview cache expires on restart. Saved previews are reusable only when user, request, model and analysis version match.
 
 ---
 
@@ -631,6 +613,6 @@ No `LICENSE` file is currently present in the repository. No license has been as
 - **GitHub repository**: https://github.com/kalyan-blog/BriefReady.git
 - **Local frontend**: `http://localhost:5173`
 - **Local backend & docs**: `http://localhost:8000/api/v1/health` · `http://localhost:8000/docs`
-- **Live Vercel frontend**: *Not yet deployed (pending approval)*
-- **Live Render backend**: *Not yet deployed (pending approval)*
+- [Live Vercel frontend](https://brief-ready-iota-indol.vercel.app)
+- [Live Render health](https://briefready-j36w.onrender.com/api/v1/health)
 - **Demo video**: *Not yet recorded*
